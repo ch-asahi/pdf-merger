@@ -1,0 +1,11 @@
+node_modules/
+dist/
+public/pdfjs/
+.vercel/
+.pnpm-store/
+.env*
+.DS_Store
+*.[pP][dD][fF]
+*.[tT][xX][tT]
+!public/NanumGothic-OFL.txt
+!public/NotoSansKR-OFL.txt
