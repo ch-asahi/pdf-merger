@@ -1,6 +1,7 @@
 node_modules/
 dist/
 public/pdfjs/
+public/qpdf/
 .vercel/
 .pnpm-store/
 .env*
@@ -9,3 +10,5 @@ public/pdfjs/
 *.[tT][xX][tT]
 !public/NanumGothic-OFL.txt
 !public/NotoSansKR-OFL.txt
+!public/Noto-OFL.txt
+!fixtures/1교시_숫자와공백.txt

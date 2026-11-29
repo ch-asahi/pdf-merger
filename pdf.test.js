@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PDFDocument } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { A4, addText, linesPerPage, loadTextFont, margin, paginateText, textLines } from './pdf.js';
+import { A4, addText, decodeText, linesPerPage, loadTextFont, margin, paginateText, textLines } from './pdf.js';
 import { addOutlines, contentsTitle } from './contents.js';
 
 const fontBytes = await readFile(new URL('./public/NanumGothic-Regular.ttf', import.meta.url));
@@ -32,6 +32,35 @@ test('PDF.js extracts the original Hangul, spaces, numbers and punctuation', asy
     const page = await document.getPage(1);
     const { items } = await page.getTextContent({ disableNormalization: true });
     assert.equal(items.map(item => item.str).join(''), original);
+  });
+});
+
+test('PDF.js extracts 1교시_숫자와공백.txt with fallback symbols intact', async () => {
+  const original = decodeText(await readFile(new URL('./fixtures/1교시_숫자와공백.txt', import.meta.url)));
+  const pdf = await PDFDocument.create();
+  const font = await loadTextFont(pdf, fontBytes);
+  const fallback = await Promise.all(['NotoSans-Regular', 'NotoSansSymbols-Regular'].map(async name =>
+    loadTextFont(pdf, await readFile(new URL(`./public/${name}.ttf`, import.meta.url)))
+  ));
+  const missing = [];
+  const options = { fallback, onMissing: character => missing.push(character) };
+  const lines = textLines(original, font, options);
+  addText(pdf, paginateText(lines), font, fallback);
+  assert.deepEqual(missing, []);
+  assert.deepEqual(textLines('ΔμαβγλπσΩ℃①②③𐍈', font, options), ['ΔμαβγλπσΩ℃①②③□']);
+  assert.deepEqual(missing, ['𐍈']);
+  await inspect(pdf, async document => {
+    const page = await document.getPage(1);
+    const { items } = await page.getTextContent({ disableNormalization: true });
+    const extracted = new Map();
+    for (const { str, transform, width } of items) {
+      const y = transform[5];
+      extracted.set(y, (extracted.get(y) ?? '') + str);
+      assert(transform[4] + width <= A4[0] - margin + 0.02);
+    }
+    assert.deepEqual([...extracted.values()].map(line => line.trim()).filter(Boolean),
+      lines.map(line => line.trim().replace(/ {4}/g, ' ')).filter(Boolean));
+    assert.equal(lines.join(''), original.replace(/\r?\n/g, '').replace(/\t/g, '    '));
   });
 });
 

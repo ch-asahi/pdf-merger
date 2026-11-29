@@ -11,7 +11,7 @@ export function numberLabel(name) {
 export function contentsTitle(item, mode) {
   const filename = stem(item.name);
   const number = numberLabel(item.name);
-  const title = item.documentTitle || filename;
+  const title = item.documentTitle || (/\.pdf$/i.test(item.name) ? filename.replace(/_+/g, ' ').trim() || filename : filename);
   if (mode === 'number') return number || filename;
   if (mode === 'document') return title;
   if (mode === 'combined') {

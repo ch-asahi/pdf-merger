@@ -1,11 +1,12 @@
 import './style.css';
-import { PDFDocument, EncryptedPDFError } from 'pdf-lib';
+import { PDFDocument } from 'pdf-lib';
 import {
-  ordered, decodeText, readPdf, readManifest, saveManifest, copyRange,
+  ordered, decodeText, readManifest, saveManifest, copyRange,
   loadFont, loadTextFont, textLines, paginateText, addText, combineText,
 } from './pdf.js';
 import { addContents, addOutlines, contentsTitle } from './contents.js';
 import { remapNavigation } from './pdf-navigation.js';
+import { openPdf, pdfProblems } from './pdf-input.js';
 
 const byId = id => document.getElementById(id);
 const list = byId('list');
@@ -26,7 +27,7 @@ let nextId = 0;
 let busy = false;
 let dragId = null;
 const fontRequests = new Map();
-let measureFont;
+let measureFonts;
 let automaticSort = 'natural';
 const frame = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -44,17 +45,28 @@ function fontBytes(name) {
   return request;
 }
 
-function layoutText(text) {
-  return paginateText(textLines(text, measureFont, {
+async function textFonts(pdf) {
+  const names = ['NanumGothic-Regular.ttf', 'NotoSans-Regular.ttf', 'NotoSansSymbols-Regular.ttf'];
+  const bytes = await Promise.all(names.map(fontBytes));
+  return Promise.all(bytes.map(data => loadTextFont(pdf, data)));
+}
+
+function layoutText(item) {
+  const [font, ...fallback] = measureFonts;
+  const missing = [];
+  item.pages = paginateText(textLines(item.text, font, {
     script: scriptMode.checked,
     preserveSentenceBreaks: sentenceBreaks.value === 'preserve',
+    fallback,
+    onMissing: character => missing.push(character),
   }));
+  item.end = item.pages.length;
+  item.missing = missing;
 }
 
 function report(name, error) {
   const message = document.createElement('li');
-  const detail = error instanceof EncryptedPDFError
-    ? '암호로 보호된 PDF입니다.' : error.userMessage || '파일을 읽거나 처리할 수 없습니다.';
+  const detail = error.userMessage || '파일을 읽거나 처리할 수 없습니다.';
   message.textContent = `${name} · ${detail}`;
   errors.append(message);
   console.warn(name, error);
@@ -95,6 +107,33 @@ function render() {
     grip.draggable = !busy;
     name.append(grip, element('strong', item.name));
     if (item.existing) name.append(element('span', '기존', 'badge'));
+    if (item.problem) {
+      row.classList.add('problem-file');
+      const warning = element('div', `⚠ ${pdfProblems[item.problem]}`, 'file-warning');
+      row.append(name, warning, rowButton('삭제', `${item.name} 삭제`, () => {
+        items.splice(index, 1);
+        render();
+      }));
+      if (['encrypted', 'password'].includes(item.problem)) {
+        const form = element('form', '', 'password-form');
+        const label = element('label', 'PDF 비밀번호', 'field');
+        const input = element('input');
+        input.type = 'password';
+        input.disabled = busy;
+        input.setAttribute('aria-label', `${item.name} 비밀번호`);
+        label.append(input);
+        const submit = element('button', '잠금 해제', 'compact');
+        submit.disabled = busy;
+        form.append(label, submit);
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          void unlock(item, input.value);
+        });
+        row.append(form);
+      }
+      list.append(row);
+      return;
+    }
     name.append(element('span', `${item.end - item.start + 1}쪽`, 'page-count'));
     const label = element('label', '목차 이름', 'field title-field');
     const input = document.createElement('input');
@@ -122,7 +161,7 @@ function render() {
     row.append(name, label, controls);
     list.append(row);
   });
-  const pages = items.reduce((total, item) => total + item.end - item.start + 1, 0);
+  const pages = items.reduce((total, item) => total + (item.problem ? 0 : item.end - item.start + 1), 0);
   byId('summary').textContent = `${items.length}개 · 본문 ${pages}쪽`;
   byId('empty').hidden = items.length > 0;
   byId('merge-text').hidden = !items.length || items.some(item => item.text === undefined);
@@ -134,18 +173,53 @@ function render() {
 }
 
 async function fillTitle(item) {
-  if (item.edited) return;
+  if (item.edited || item.problem) return;
   const mode = titleMode.value;
   if (item.pdf && item.documentTitle === undefined && ['document', 'combined'].includes(mode)) {
     try {
-      const { firstPageTitle } = await import('./document-title.js');
-      item.documentTitle = await firstPageTitle(item.file, item.start);
+      const { extractDocumentTitle } = await import('./document-title.js');
+      item.documentTitle = await extractDocumentTitle(item.file, item.start);
     } catch (error) {
       console.warn(item.name, error);
       item.documentTitle = '';
     }
   }
   item.title = contentsTitle(item, mode);
+}
+
+async function pdfItems(file, existing, password) {
+  const opened = await openPdf(file, password);
+  if (opened.problem) return [{
+    name: file.name, id: nextId++, file, existing, problem: opened.problem,
+  }];
+  const { pdf } = opened;
+  const manifest = existing ? readManifest(pdf) : null;
+  const entries = manifest || [{ name: file.name, start: 1, end: pdf.getPageCount() }];
+  return Promise.all(entries.map(async entry => {
+    const item = { ...entry, id: nextId++, existing, pdf, file: opened.file, restored: Boolean(manifest), front: existing && !manifest };
+    item.edited = typeof entry.title === 'string' && Boolean(entry.title.trim());
+    await fillTitle(item);
+    return item;
+  }));
+}
+
+async function unlock(item, password) {
+  if (busy) return;
+  busy = true;
+  render();
+  try {
+    const replacements = await pdfItems(item.file, item.existing, password);
+    replacements[0].id = item.id;
+    items.splice(items.indexOf(item), 1, ...replacements);
+    if (!replacements[0].problem && sort.value !== 'manual') items = ordered(items, automaticSort);
+    status.textContent = replacements[0].problem ? '' : `${item.name} 잠금을 해제했습니다.`;
+  } catch (error) {
+    report(item.name, error);
+    item.problem = 'damaged';
+  } finally {
+    busy = false;
+    render();
+  }
 }
 
 async function addFiles(files, existing = false) {
@@ -158,27 +232,21 @@ async function addFiles(files, existing = false) {
   for (const file of files) {
     try {
       if (/\.pdf$/i.test(file.name)) {
-        const pdf = await readPdf(await file.arrayBuffer());
-        const manifest = existing ? readManifest(pdf) : null;
-        const entries = manifest || [{ name: file.name, start: 1, end: pdf.getPageCount() }];
-        for (const entry of entries) {
-          const item = { ...entry, id: nextId++, existing, pdf, file, restored: Boolean(manifest), front: existing && !manifest };
-          item.edited = typeof entry.title === 'string' && Boolean(entry.title.trim());
-          await fillTitle(item);
-          additions.push(item);
-        }
+        additions.push(...await pdfItems(file, existing));
       } else if (!existing && /\.txt$/i.test(file.name)) {
         const text = decodeText(await file.arrayBuffer());
-        measureFont ??= await loadTextFont(await PDFDocument.create(), await fontBytes('NanumGothic-Regular.ttf'));
-        const pages = layoutText(text);
-        const item = { id: nextId++, name: file.name, text, pages, start: 1, end: pages.length };
+        measureFonts ??= await textFonts(await PDFDocument.create());
+        const item = { id: nextId++, name: file.name, text, start: 1 };
+        layoutText(item);
         await fillTitle(item);
         additions.push(item);
       } else {
         throw { userMessage: 'PDF 또는 TXT 파일을 선택하세요.' };
       }
     } catch (error) {
-      report(file.name, error);
+      if (/\.pdf$/i.test(file.name)) {
+        additions.push({ name: file.name, id: nextId++, problem: 'damaged' });
+      } else report(file.name, error);
     }
     await frame();
   }
@@ -205,6 +273,9 @@ function download(bytes, extension, mime) {
 }
 
 async function merge() {
+  const ready = items.filter(item => !item.problem);
+  const excluded = items.length - ready.length;
+  if (excluded && !window.confirm(`문제 파일 ${excluded}개를 제외하고 병합합니다. 계속할까요?`)) return;
   busy = true;
   errors.replaceChildren();
   progress.hidden = false;
@@ -213,17 +284,22 @@ async function merge() {
   render();
   try {
     const pdf = await PDFDocument.create();
-    let textFont;
+    let fonts;
     const entries = [];
     const ranges = [];
-    for (const [index, item] of items.entries()) {
+    const warnings = [];
+    for (const [index, item] of ready.entries()) {
       const count = pdf.getPageCount();
       try {
         let pages;
         if (item.pdf) pages = copyRange(pdf, item.pdf, item.start, item.end);
         else {
-          textFont ??= await loadTextFont(pdf, await fontBytes('NanumGothic-Regular.ttf'));
-          addText(pdf, item.pages, textFont);
+          fonts ??= await textFonts(pdf);
+          const [font, ...fallback] = fonts;
+          addText(pdf, item.pages, font, fallback);
+          if (item.missing.length) {
+            warnings.push(`${item.name}: 표시하지 못한 글자 ${item.missing.length}개 (${[...new Set(item.missing)].join(', ')})`);
+          }
         }
         const entry = {
           name: item.name, title: item.title.trim() ? item.title : contentsTitle(item, titleMode.value),
@@ -235,7 +311,7 @@ async function merge() {
         while (pdf.getPageCount() > count) pdf.removePage(pdf.getPageCount() - 1);
         report(item.name, error);
       }
-      progress.value = Math.round(85 * (index + 1) / items.length);
+      progress.value = Math.round(85 * (index + 1) / ready.length);
       await frame();
     }
     if (!entries.length) {
@@ -258,6 +334,7 @@ async function merge() {
     progress.value = 95;
     await frame();
     download(await pdf.save(), 'pdf', 'application/pdf');
+    for (const warning of warnings) errors.append(element('li', warning));
     progress.value = 100;
     status.textContent = `${entries.length}개 파일을 병합했습니다. 결과는 총 ${pdf.getPageCount()}쪽입니다.`;
   } catch (error) {
@@ -344,8 +421,7 @@ for (const control of [scriptMode, sentenceBreaks]) {
   control.addEventListener('change', () => {
     for (const item of items) {
       if (item.text === undefined) continue;
-      item.pages = layoutText(item.text);
-      item.end = item.pages.length;
+      layoutText(item);
     }
     render();
   });

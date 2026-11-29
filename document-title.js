@@ -1,20 +1,37 @@
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 
-GlobalWorkerOptions.workerSrc = workerUrl;
+function titleCandidate(value) {
+  const title = value?.trim() ?? '';
+  return /^(?:\d+\s*[.)](?!\d)|chapter\b|(?:introduction|abstract)(?=$|[\s:：.—-])|(?:서론|초록)(?=$|[\s:：.—-]))/iu.test(title)
+    ? '' : title;
+}
 
-export async function firstPageTitle(file, pageNumber = 1) {
-  const base = new URL(import.meta.env.BASE_URL, location.href);
+export async function extractDocumentTitle(file, pageNumber = 1) {
+  const base = import.meta.env && new URL(import.meta.env.BASE_URL, location.href);
+  if (base && !GlobalWorkerOptions.workerSrc) {
+    const { default: workerUrl } = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');
+    GlobalWorkerOptions.workerSrc = workerUrl;
+  }
   const task = getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
-    cMapUrl: new URL('pdfjs/cmaps/', base).href,
-    cMapPacked: true,
-    standardFontDataUrl: new URL('pdfjs/standard_fonts/', base).href,
+    ...(base && {
+      cMapUrl: new URL('pdfjs/cmaps/', base).href,
+      cMapPacked: true,
+      standardFontDataUrl: new URL('pdfjs/standard_fonts/', base).href,
+    }),
     useWasm: false,
     isEvalSupported: false,
   });
   try {
     const document = await task.promise;
+    if (pageNumber === 1) {
+      const outline = await document.getOutline();
+      const bookmark = outline?.length === 1 && titleCandidate(outline[0].title);
+      if (bookmark) return bookmark;
+      const { info } = await document.getMetadata();
+      const metadata = titleCandidate(info.Title);
+      if (metadata && !/Microsoft Word\s*-|\.(?:docx|pdf)\b|_|\d+\s*\.{2,}\s*\d+/i.test(metadata)) return metadata;
+    }
     const page = await document.getPage(pageNumber);
     const { items } = await page.getTextContent();
     const lines = [];
@@ -34,7 +51,7 @@ export async function firstPageTitle(file, pageNumber = 1) {
       }
       if (item.hasEOL) current = undefined;
     }
-    return lines.sort((left, right) => right.size - left.size)[0]?.text.trim() || '';
+    return titleCandidate(lines.sort((left, right) => right.size - left.size)[0]?.text);
   } finally {
     await task.destroy();
   }

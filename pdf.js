@@ -73,18 +73,30 @@ export async function loadTextFont(document, bytes) {
 
 const fontMetrics = new WeakMap();
 
-export function wrapText(text, font, size, width) {
+function metrics(font, size) {
   if (!fontMetrics.has(font)) fontMetrics.set(font, { supported: new Set(font.getCharacterSet()), sizes: new Map() });
   const { supported, sizes } = fontMetrics.get(font);
   if (!sizes.has(size)) sizes.set(size, new Map());
-  const widths = sizes.get(size);
+  return { supported, widths: sizes.get(size) };
+}
+
+function glyphFont(fonts, character, size) {
+  const code = character.codePointAt(0);
+  return fonts.find(font => metrics(font, size).supported.has(code));
+}
+
+export function wrapText(text, font, size, width, { fallback = [], onMissing } = {}) {
+  const fonts = [font, ...fallback];
   const lines = [];
   for (const paragraph of text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n')) {
     let line = '';
     let used = 0;
     for (const character of paragraph) {
-      const glyph = supported.has(character.codePointAt(0)) ? character : '□';
-      if (!widths.has(glyph)) widths.set(glyph, font.widthOfTextAtSize(glyph, size));
+      const selected = glyphFont(fonts, character, size);
+      if (!selected) onMissing?.(character);
+      const glyph = selected ? character : '□';
+      const { widths } = metrics(selected ?? font, size);
+      if (!widths.has(glyph)) widths.set(glyph, (selected ?? font).widthOfTextAtSize(glyph, size));
       const advance = widths.get(glyph);
       if (line && used + advance > width) {
         lines.push(line);
@@ -99,9 +111,9 @@ export function wrapText(text, font, size, width) {
   return lines;
 }
 
-export function textLines(text, font, { script = false, preserveSentenceBreaks = true } = {}) {
+export function textLines(text, font, { script = false, preserveSentenceBreaks = true, ...options } = {}) {
   const width = A4[0] - margin * 2 - 1;
-  if (!script) return wrapText(text, font, size, width);
+  if (!script) return wrapText(text, font, size, width, options);
 
   const normalized = text.replace(/\r\n?/g, '\n');
   const paragraphs = normalized.split(/\n[^\S\n]*\n(?:[^\S\n]*\n)*/);
@@ -113,7 +125,7 @@ export function textLines(text, font, { script = false, preserveSentenceBreaks =
       return result + separator + line;
     }, '');
   });
-  return wrapText(cleaned.join('\n\n'), font, size, width);
+  return wrapText(cleaned.join('\n\n'), font, size, width, options);
 }
 
 export function paginateText(lines) {
@@ -127,11 +139,24 @@ export function paginateText(lines) {
   return pages;
 }
 
-export function addText(document, pages, font) {
+export function addText(document, pages, font, fallback = []) {
+  const fonts = [font, ...fallback];
   for (const lines of pages) {
     const page = document.addPage(A4);
     lines.forEach((line, index) => {
-      if (line) page.drawText(line, { x: margin, y: A4[1] - margin - size - index * leading, size, font });
+      const runs = [];
+      for (const character of line) {
+        const selected = glyphFont(fonts, character, size) ?? font;
+        const last = runs.at(-1);
+        if (last?.font === selected) last.text += character;
+        else runs.push({ font: selected, text: character });
+      }
+      let x = margin;
+      const y = A4[1] - margin - size - index * leading;
+      for (const run of runs) {
+        page.drawText(run.text, { x, y, size, font: run.font });
+        x += run.font.widthOfTextAtSize(run.text, size);
+      }
     });
   }
 }

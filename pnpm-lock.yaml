@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@arshad-shah/qpdf-wasm':
+        specifier: 0.1.0
+        version: 0.1.0
       '@pdf-lib/fontkit':
         specifier: 1.1.1
         version: 1.1.1
@@ -22,6 +25,10 @@ importers:
         version: 8.4.0
 
 packages:
+
+  '@arshad-shah/qpdf-wasm@0.1.0':
+    resolution: {integrity: sha512-f3dJdk7+Tc2Q8hp9NJIAh/jyyYZYfsrP7sKD2Kw4ZY9oH17kEbk+HXDdW1hMcTks/euT8Xk/8HqBQ5BSyqBZNw==}
+    engines: {node: '>=20'}
 
   '@napi-rs/canvas-android-arm64@1.2.1':
     resolution: {integrity: sha512-CtM+0Xieqc8jMyIm6sPLbnvDut4/BmSAP+HQnbbwPcw3ZG+bY1NhwndtpOzAPcNbIPyWuiShSF99/Ja7vYeXbw==}
@@ -398,6 +405,8 @@ packages:
         optional: true
 
 snapshots:
+
+  '@arshad-shah/qpdf-wasm@0.1.0': {}
 
   '@napi-rs/canvas-android-arm64@1.2.1':
     optional: true
