@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFHexString, PDFName, PDFNumber, PDFObjectCopier, PDFRef, PDFString } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFHexString, PDFName, PDFNumber, PDFRef, PDFString } from 'pdf-lib';
 
 const key = PDFName.of;
 export const fileOutlineStart = key('LocalMergeFileStart');
@@ -65,20 +65,43 @@ function localDestination(dictionary) {
   }
 }
 
-function rewriteLinks(pdf, annotations, originals, resolve) {
+const activeAnnotations = new Set(['RichMedia', 'Movie', 'Sound', 'Screen', '3D'].map(key));
+
+function webLink(pdf, dictionary) {
+  const action = dictionary.lookup(key('A'));
+  if (!(action instanceof PDFDict) || action.lookup(key('S')) !== key('URI')) return;
+  const uri = asText(action.lookup(key('URI')));
+  if (!uri || /[\x00-\x20\x7f]/u.test(uri)) return;
+  const url = URL.parse(uri);
+  if (!url || !['https:', 'http:', 'mailto:'].includes(url.protocol)) return;
+  const bytes = new TextEncoder().encode(/[^\x21-\x7e]/u.test(uri) ? url.href : uri);
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return pdf.context.obj({ S: 'URI', URI: PDFHexString.of(hex) });
+}
+
+function rewriteAnnotations(pdf, annotations, originals, resolve) {
   for (let index = annotations.size() - 1; index >= 0; index--) {
     const annotation = annotations.lookup(index);
-    if (!(annotation instanceof PDFDict) || annotation.lookup(key('Subtype')) !== key('Link')) continue;
+    if (!(annotation instanceof PDFDict)) continue;
+    const subtype = annotation.lookup(key('Subtype'));
+    if (activeAnnotations.has(subtype)) {
+      annotations.remove(index);
+      continue;
+    }
     const original = originals.lookup(index);
     if (!(original instanceof PDFDict)) continue;
+    const uri = subtype === key('Link') && webLink(pdf, original);
+    annotation.delete(key('AA'));
+    annotation.delete(key('A'));
     const local = localDestination(original);
-    if (!local) continue;
-    const destination = resolve(local.dictionary.get(local.field));
-    if (destination) {
-      const target = localDestination(annotation);
-      target.dictionary.set(target.field, pdf.context.obj(destination));
+    if (local) {
+      const destination = resolve(local.dictionary.get(local.field));
+      if (destination) annotation.set(key('Dest'), pdf.context.obj(destination));
+      else if (subtype === key('Link')) annotations.remove(index);
+      else annotation.delete(key('Dest'));
+    } else if (uri) {
+      annotation.set(key('A'), uri);
     }
-    else annotations.remove(index);
   }
 }
 
@@ -86,8 +109,6 @@ function readOutline(pdf, source, resolve) {
   const outline = source.catalog.lookup(key('Outlines'));
   if (!(outline instanceof PDFDict)) return [];
   const visited = new Set();
-  const copier = PDFObjectCopier.for(source.context, pdf.context);
-
   function readChildren(parent) {
     const items = [];
     let node = parent.lookup(key('First'));
@@ -99,10 +120,10 @@ function readOutline(pdf, source, resolve) {
       const dest = local && resolve(local.dictionary.get(local.field));
       const count = node.lookup(key('Count'));
       const marker = node.lookup(fileOutlineStart);
-      const action = local ? undefined : node.get(key('A'));
+      const action = local ? undefined : webLink(pdf, node);
       if (title !== undefined && (dest || children.length || !local)) {
         items.push({
-          title, dest, children, action: action && copier.copy(action),
+          title, dest, children, action,
           closed: count instanceof PDFNumber && count.asNumber() < 0,
           fileStart: marker instanceof PDFNumber ? marker.asNumber() : undefined,
         });
@@ -130,9 +151,10 @@ export function remapNavigation(pdf, ranges, includeOriginal = true) {
     const resolve = resolver(source, refs);
     for (const { pages } of sourceRanges) {
       for (const { original, copied } of pages) {
+        copied.node.delete(key('AA'));
         const annotations = original.node.Annots();
         const copiedAnnotations = copied.node.Annots();
-        if (annotations && copiedAnnotations) rewriteLinks(pdf, copiedAnnotations, annotations, resolve);
+        if (annotations && copiedAnnotations) rewriteAnnotations(pdf, copiedAnnotations, annotations, resolve);
       }
     }
     if (!includeOriginal) continue;

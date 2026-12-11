@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { PDFDocument, PDFHexString, PDFString } from 'pdf-lib';
+import { PDFDocument, PDFHexString, PDFName, PDFString } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { addOutlines } from './contents.js';
 import { copyRange, readPdf } from './pdf.js';
@@ -78,6 +78,43 @@ test('named and direct GoTo links follow copied pages across reordered ranges', 
   await inspect(await result.save(), async pdf => {
     assert.deepEqual(await readLinks(pdf), [[0, 'XYZ', null, 420, null], [0, 'FitH', 111]]);
     assert.equal(await pdf.getOutline(), null);
+  });
+});
+
+test('copied annotations and bookmarks keep web links without automatic or chained actions', async () => {
+  const source = await PDFDocument.create();
+  const page = source.addPage();
+  const { context } = source;
+  const blocked = context.obj({ S: 'JavaScript' });
+  const uri = context.obj({ S: 'URI', URI: PDFString.of('https://example.com/'), Next: blocked });
+  for (const [subtype, action] of [['Link', uri], ['Link', blocked], ['RichMedia', blocked]]) {
+    page.node.addAnnot(context.register(context.obj({
+      Type: 'Annot', Subtype: subtype, Rect: [15, 15, 120, 40], A: action, AA: { E: blocked },
+    })));
+  }
+  page.node.set(PDFName.of('AA'), context.obj({ O: blocked }));
+  addOutlines(source, [{ name: 'sample.pdf', title: 'Sample', start: 1 }]);
+  const root = source.catalog.lookup(PDFName.of('Outlines'));
+  const bookmark = root.lookup(PDFName.of('First'));
+  bookmark.delete(PDFName.of('Dest'));
+  bookmark.set(PDFName.of('A'), uri);
+
+  const result = await PDFDocument.create();
+  const entry = { name: 'sample.pdf', title: 'Merged sample', start: 1 };
+  const pages = copyRange(result, source, 1, 1);
+  const outlines = remapNavigation(result, [{ source, entry, pages }]);
+  addOutlines(result, [entry], outlines);
+  const reloaded = await readPdf(await result.save());
+  const copied = reloaded.getPage(0).node;
+  const annotations = copied.Annots();
+  assert.equal(copied.has(PDFName.of('AA')), false);
+  assert.equal(annotations.size(), 2);
+  assert.equal(annotations.lookup(0).has(PDFName.of('AA')), false);
+  assert.equal(annotations.lookup(0).lookup(PDFName.of('A')).has(PDFName.of('Next')), false);
+  assert.equal(annotations.lookup(1).has(PDFName.of('A')), false);
+  await inspect(await reloaded.save(), async pdf => {
+    const [item] = await pdf.getOutline();
+    assert.equal(item.items[0].url, 'https://example.com/');
   });
 });
 

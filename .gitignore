@@ -12,3 +12,6 @@ public/qpdf/
 !public/NotoSansKR-OFL.txt
 !public/Noto-OFL.txt
 !fixtures/1교시_숫자와공백.txt
+!public/robots.txt
+!public/notices/fontkit-dependencies.txt
+/public/notices/generated/

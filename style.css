@@ -59,7 +59,17 @@ select {
 .file.target { outline: 2px solid #4989dc; }
 .problem-file { border-color: #ce7774; background: #fff5f5; }
 .file-warning { color: #a52d2b; align-self: center; }
-.password-form { grid-column: 1 / -1; display: flex; gap: .5rem; align-items: end; }
+.password-form { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+.password-notice { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .875rem; }
+.info { margin-block: 1.5rem; line-height: 1.65; overflow-wrap: anywhere; }
+.info li + li { margin-top: .45rem; }
+.info h1 { margin-top: 0; }
+.info h2:not(:first-child), .info p + p { margin-top: .85rem; }
+.info ol, .info ul { padding-inline-start: 1.5rem; }
+.info ol { list-style: decimal; }
+.site-footer { padding-block: 1.25rem 2rem; }
+.site-footer nav { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; }
+.site-footer a { color: var(--accent); font-size: .875rem; }
 .file-heading { grid-column: 1 / -1; display: flex; gap: .45rem; align-items: center; }
 .file-heading strong { overflow-wrap: anywhere; min-width: 0; font-size: .95rem; }
 .grip { cursor: grab; color: var(--accent); user-select: none; padding: .15rem .25rem; font-size: 1.2rem; }

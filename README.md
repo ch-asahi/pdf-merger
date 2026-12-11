@@ -40,6 +40,7 @@ PDF와 TXT를 정렬해 하나의 PDF로 내려받는 한국어 웹사이트입�
    | --- | --- |
    | Framework Preset | Vite |
    | Root Directory | 저장소 루트 `./` |
+   | Install Command | 기본값 사용 (`pnpm-lock.yaml` 자동 감지) |
    | Build Command | `npm run build` |
    | Output Directory | `dist` |
    | Environment Variables | 비워 둠 |
@@ -61,7 +62,7 @@ PDF와 TXT를 정렬해 하나의 PDF로 내려받는 한국어 웹사이트입�
 - **기존 병합 파일 불러오기**로 결과 PDF를 열면 항목 이름과 페이지 범위가 복원됩니다. 새 파일을 추가하고 병합하면 기존 목차 페이지를 제외한 본문을 재사용합니다. 일반 PDF를 이 버튼으로 불러오면 목록 맨 앞에 한 항목으로 표시됩니다.
 - TXT는 UTF-8을 먼저 확인하고 EUC-KR로 다시 읽습니다. PDF로 만들 때 A4에 줄바꿈과 페이지 나눔을 적용하고 나눔고딕을 내장합니다. 마지막 1~2줄만 남으면 앞 페이지에 함께 넣습니다. TXT만 있으면 파일명 구분선을 넣은 UTF-8 TXT로도 저장할 수 있습니다.
 - **자막/스크립트 모드**를 켜면 TXT를 PDF로 만들 때 단순 줄바꿈을 공백으로 바꾸고 빈 줄을 문단 구분으로 사용합니다. 마침표·물음표 뒤의 줄바꿈은 유지하거나 공백으로 연결할 수 있습니다. 모드는 기본으로 꺼져 있습니다.
-- 브라우저에서 파일을 처리하므로 처리할 수 있는 전체 용량은 기기의 메모리에 따라 달라집니다.
+- PDF 한 개당 128 MiB, TXT 한 개당 8 MiB, 전체 256 MiB까지 추가할 수 있습니다. 실제 처리 가능 용량은 기기 메모리와 문서 구조에 따라 달라집니다. 암호 해제는 별도 브라우저 워커에서 실행되며, 30초 안에 종료되지 않으면 중단하고 다시 시도할 수 있습니다.
 
 목차 페이지에는 Noto Sans KR을, TXT 본문에는 나눔고딕과 정적 TTF 보조 글꼴인 Noto Sans 및 Noto Sans Symbols를 내장합니다. TXT 본문은 글자별 글꼴의 폭으로 줄바꿈하고 표시하지 못한 문자를 병합 후 파일별로 안내합니다. [Noto Sans KR 라이선스](public/NotoSansKR-OFL.txt), [나눔고딕 라이선스](public/NanumGothic-OFL.txt), [보조 글꼴 라이선스](public/Noto-OFL.txt)
 

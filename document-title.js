@@ -21,6 +21,8 @@ export async function extractDocumentTitle(file, pageNumber = 1) {
     }),
     useWasm: false,
     isEvalSupported: false,
+    enableXfa: false,
+    verbosity: 0,
   });
   try {
     const document = await task.promise;

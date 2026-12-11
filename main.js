@@ -30,6 +30,8 @@ const fontRequests = new Map();
 let measureFonts;
 let automaticSort = 'natural';
 const frame = () => new Promise(resolve => setTimeout(resolve, 0));
+const mib = 1024 * 1024;
+const passwordNotice = '본인이 소유하거나 잠금 해제 및 수정 권한을 보유한 문서에만 사용해 주세요. 저작권 침해 및 무단 보호조치 해제 목적의 사용을 금지합니다.';
 
 function fontBytes(name) {
   if (fontRequests.has(name)) return fontRequests.get(name);
@@ -69,7 +71,6 @@ function report(name, error) {
   const detail = error.userMessage || '파일을 읽거나 처리할 수 없습니다.';
   message.textContent = `${name} · ${detail}`;
   errors.append(message);
-  console.warn(name, error);
 }
 
 function element(tag, text, className) {
@@ -114,20 +115,27 @@ function render() {
         items.splice(index, 1);
         render();
       }));
-      if (['encrypted', 'password'].includes(item.problem)) {
+      if (['encrypted', 'password', 'unlock', 'timeout'].includes(item.problem)) {
         const form = element('form', '', 'password-form');
         const label = element('label', 'PDF 비밀번호', 'field');
         const input = element('input');
         input.type = 'password';
+        form.autocomplete = 'off';
+        input.autocomplete = 'off';
         input.disabled = busy;
         input.setAttribute('aria-label', `${item.name} 비밀번호`);
+        const notice = element('p', passwordNotice, 'password-notice');
+        notice.id = `password-notice-${item.id}`;
+        input.setAttribute('aria-describedby', notice.id);
         label.append(input);
         const submit = element('button', '잠금 해제', 'compact');
         submit.disabled = busy;
-        form.append(label, submit);
+        form.append(label, submit, notice);
         form.addEventListener('submit', event => {
           event.preventDefault();
-          void unlock(item, input.value);
+          const password = input.value;
+          input.value = '';
+          void unlock(item, password);
         });
         row.append(form);
       }
@@ -179,8 +187,7 @@ async function fillTitle(item) {
     try {
       const { extractDocumentTitle } = await import('./document-title.js');
       item.documentTitle = await extractDocumentTitle(item.file, item.start);
-    } catch (error) {
-      console.warn(item.name, error);
+    } catch {
       item.documentTitle = '';
     }
   }
@@ -190,13 +197,17 @@ async function fillTitle(item) {
 async function pdfItems(file, existing, password) {
   const opened = await openPdf(file, password);
   if (opened.problem) return [{
-    name: file.name, id: nextId++, file, existing, problem: opened.problem,
+    name: file.name, id: nextId++, file, source: file, existing, problem: opened.problem,
   }];
   const { pdf } = opened;
   const manifest = existing ? readManifest(pdf) : null;
   const entries = manifest || [{ name: file.name, start: 1, end: pdf.getPageCount() }];
   return Promise.all(entries.map(async entry => {
-    const item = { ...entry, id: nextId++, existing, pdf, file: opened.file, restored: Boolean(manifest), front: existing && !manifest };
+    const item = {
+      name: entry.name, title: entry.title, start: entry.start, end: entry.end,
+      id: nextId++, existing, pdf, file: opened.file, source: file,
+      restored: Boolean(manifest), front: existing && !manifest,
+    };
     item.edited = typeof entry.title === 'string' && Boolean(entry.title.trim());
     await fillTitle(item);
     return item;
@@ -210,7 +221,8 @@ async function unlock(item, password) {
   try {
     const replacements = await pdfItems(item.file, item.existing, password);
     replacements[0].id = item.id;
-    items.splice(items.indexOf(item), 1, ...replacements);
+    const index = items.indexOf(item);
+    items = items.slice(0, index).concat(replacements, items.slice(index + 1));
     if (!replacements[0].problem && sort.value !== 'manual') items = ordered(items, automaticSort);
     status.textContent = replacements[0].problem ? '' : `${item.name} 잠금을 해제했습니다.`;
   } catch (error) {
@@ -229,22 +241,31 @@ async function addFiles(files, existing = false) {
   status.textContent = '파일을 읽는 중…';
   render();
   const additions = [];
+  const sources = new Set(items.map(item => item.source).filter(Boolean));
+  let total = [...sources].reduce((size, file) => size + file.size, 0);
   for (const file of files) {
+    const isPdf = /\.pdf$/i.test(file.name);
+    const limit = isPdf ? 128 : 8;
+    if (file.size > limit * mib || total + file.size > 256 * mib) {
+      report(file.name, { userMessage: 'PDF는 파일당 128 MiB, TXT는 파일당 8 MiB, 전체는 256 MiB까지 추가할 수 있습니다.' });
+      continue;
+    }
     try {
-      if (/\.pdf$/i.test(file.name)) {
-        additions.push(...await pdfItems(file, existing));
+      if (isPdf) {
+        for (const item of await pdfItems(file, existing)) additions.push(item);
       } else if (!existing && /\.txt$/i.test(file.name)) {
         const text = decodeText(await file.arrayBuffer());
         measureFonts ??= await textFonts(await PDFDocument.create());
-        const item = { id: nextId++, name: file.name, text, start: 1 };
+        const item = { id: nextId++, name: file.name, text, start: 1, source: file };
         layoutText(item);
         await fillTitle(item);
         additions.push(item);
       } else {
         throw { userMessage: 'PDF 또는 TXT 파일을 선택하세요.' };
       }
+      total += file.size;
     } catch (error) {
-      if (/\.pdf$/i.test(file.name)) {
+      if (isPdf) {
         additions.push({ name: file.name, id: nextId++, problem: 'damaged' });
       } else report(file.name, error);
     }

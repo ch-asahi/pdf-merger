@@ -3,9 +3,20 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="PDF와 텍스트를 브라우저에서 정렬하고 하나의 파일로 병합하세요.">
-    <title>파일 병합</title>
-    <link rel="icon" href="data:,">
+    <meta name="description" content="무료 PDF 합치기 도구로 PDF와 TXT 파일을 원하는 순서로 병합하세요. TXT를 PDF로 변환하고 목차를 자동 생성하며 원본 북마크를 유지할 수 있습니다.">
+    <title>무료 PDF 합치기 · TXT 변환 · 목차 자동 생성 | PDF Merger</title>
+    <link rel="canonical" href="https://pdf-merger-fawn-chi.vercel.app/">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="ko_KR">
+    <meta property="og:site_name" content="PDF Merger">
+    <meta property="og:title" content="무료 PDF 합치기 · TXT 변환 | PDF Merger">
+    <meta property="og:description" content="PDF와 TXT를 원하는 순서로 병합하고 PDF 목차를 자동으로 만드세요. 파일은 브라우저에서 처리합니다.">
+    <meta property="og:url" content="https://pdf-merger-fawn-chi.vercel.app/">
+    <meta property="og:image" content="https://pdf-merger-fawn-chi.vercel.app/share.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="PDF Merger 무료 PDF 합치기">
+    <link rel="icon" href="/favicon.png" type="image/png">
   </head>
   <body>
     <header class="masthead">
@@ -14,7 +25,7 @@
     <main class="shell">
       <section class="intro">
         <h1>파일을 하나로 병합하기</h1>
-        <p>PDF와 텍스트 파일을 원하는 순서로 정리하세요. 모든 처리는 이 브라우저에서 이루어집니다.</p>
+        <p>별도의 서버 업로드 없이 사용자의 브라우저에서 파일을 처리합니다.</p>
       </section>
       <section id="drop" class="drop" aria-label="파일 추가">
         <span class="drop-icon" aria-hidden="true">＋</span>
@@ -76,7 +87,24 @@
         <p id="status" role="status"></p>
         <ul id="errors" role="alert"></ul>
       </div>
+      <section id="how-to" class="card info" aria-labelledby="how-to-heading">
+        <h2 id="how-to-heading">사용 방법</h2>
+        <ol>
+          <li>PDF 또는 TXT 파일을 선택하거나 끌어다 놓으세요. 이전 결과에 파일을 추가하려면 ‘기존 병합 파일 불러오기’를 선택하세요.</li>
+          <li>정렬 기준을 고르거나 화살표로 순서를 바꾸세요. 필요한 경우 목차 페이지 삽입, 원본 북마크 포함 또는 자막/스크립트 모드를 설정하세요.</li>
+          <li>‘병합하기’를 눌러 PDF를 저장하세요. TXT만 추가했다면 하나의 TXT로도 합칠 수 있습니다.</li>
+        </ol>
+      </section>
     </main>
+    <footer class="shell site-footer">
+      <nav aria-label="서비스 정보">
+        <a href="#how-to">사용 방법</a>
+        <a href="/service.html">이용 안내</a>
+        <a href="/privacy.html">개인정보 처리방침</a>
+        <a href="/licenses.html">오픈소스 라이선스</a>
+        <a href="https://github.com/ch-asahi/pdf-merger/issues">문의하기 (GitHub Issues)</a>
+      </nav>
+    </footer>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

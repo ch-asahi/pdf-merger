@@ -1,3 +1,6 @@
+Copyright © 2011 NHN Corporation. All rights reserved.
+Font designed by Sandoll Communications Inc.
+
 Copyright (c) 2010, NHN Corporation (http://www.nhncorp.com),
 with Reserved Font Name Nanum, Naver Nanum, NanumGothic, Naver 
 NanumGothic, NanumMyeongjo, Naver NanumMyeongjo, NanumBrush, Naver
